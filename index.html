@@ -1876,7 +1876,7 @@
         let deferredPrompt = null;
 
         // ---------------- App Initialization ----------------
-        document.addEventListener("DOMContentLoaded", () => {
+        function initApp() {
             setupEventListeners();
             checkAuthState();
             setupPWAInstall();
@@ -1884,12 +1884,20 @@
             // Launch screen timeout
             setTimeout(() => {
                 const launchScreen = document.getElementById('launchScreen');
-                launchScreen.style.animation = 'fadeOut 0.5s ease forwards';
-                setTimeout(() => {
-                    launchScreen.style.display = 'none';
-                }, 500);
+                if (launchScreen) {
+                    launchScreen.style.animation = 'fadeOut 0.5s ease forwards';
+                    setTimeout(() => {
+                        launchScreen.style.display = 'none';
+                    }, 500);
+                }
             }, 2000);
-        });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
 
         // ---------------- PWA Install ----------------
         function setupPWAInstall() {
@@ -2018,12 +2026,32 @@
             const password = document.getElementById('password').value;
             const errorDiv = document.getElementById('loginError');
             const errorMessage = document.getElementById('errorMessage');
+            const submitBtn = e.target.querySelector('button[type="submit"]');
+            
+            // Reset error
+            errorDiv.style.display = 'none';
+            
+            // Loading state
+            const originalBtnText = submitBtn.innerHTML;
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Signing In...';
             
             try {
                 await signInWithEmailAndPassword(auth, email, password);
+                // Auth state listener will handle redirection
             } catch (error) {
                 errorMessage.textContent = error.message;
+                console.error("Login error:", error);
+                let msg = error.message;
+                if (error.code === 'auth/invalid-credential' || error.code === 'auth/user-not-found' || error.code === 'auth/wrong-password') {
+                    msg = "Invalid email or password.";
+                } else if (error.code === 'auth/too-many-requests') {
+                    msg = "Too many failed attempts. Please try again later.";
+                }
+                errorMessage.textContent = msg;
                 errorDiv.style.display = 'flex';
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnText;
             }
         }
 
@@ -2429,7 +2457,7 @@
             }
         }
 
-        function searchProducts() {
+        window.searchProducts = function() {
             const searchTerm = document.getElementById('productSearch').value.toLowerCase().trim();
             
             if (!searchTerm) {
@@ -2449,9 +2477,9 @@
             
             currentProductPage = 1;
             displayProducts();
-        }
+        };
 
-        function displayProducts() {
+        window.displayProducts = function() {
             const container = document.getElementById('productsContainer');
             
             if (currentProducts.length === 0) {
@@ -2620,6 +2648,25 @@
                             ${order.email ? `<div class="customer-contact"><i class="fas fa-envelope"></i> ${order.email}</div>` : ''}
                         </div>
                         
+                        <div class="order-products">
+                            ${order.products && order.products.length > 0 ? order.products.map(product => {
+                                const productOptimizedImage = transformCloudinaryUrl(product.image, { w: 60, h: 60, c: 'fill', g: 'auto', f: 'auto', q: 'auto' }) || getDefaultImage();
+                                return `
+                                    <div class="product-item">
+                                        <img loading="lazy" src="${productOptimizedImage}" alt="${product.name}" class="product-image-small" onerror="this.src='${getDefaultImage()}'">
+                                        <div class="product-details">
+                                            <div class="product-name">${product.name}</div>
+                                            <div class="product-info">
+                                                <span>Qty: <strong class="product-quantity">${product.quantity}</strong></span>
+                                                ${product.size ? `<span>Size: <strong>${product.size}</strong></span>` : ''}
+                                                <span>${formatUGX(product.price)}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('') : '<p style="font-size: 14px; color: var(--text-light);">No product information available.</p>'}
+                        </div>
+
                         <div class="order-footer">
                             <div class="order-total">${formatUGX(order.totalPrice || 0)}</div>
                             <div class="order-actions">

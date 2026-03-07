@@ -18,6 +18,10 @@
             updateDoc,
             increment
         } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+        import { 
+            getFunctions, 
+            httpsCallable 
+        } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-functions.js";
 
         const firebaseConfig = {
             apiKey: "AIzaSyC4MHkpXUrnnQiaB4ru9q5CvJoQMwJRv1g",
@@ -31,6 +35,7 @@
 
         const app = initializeApp(firebaseConfig);
         const db = getFirestore(app);
+        const functions = getFunctions(app);
 
         window.firestore = {
             db,
@@ -42,6 +47,8 @@
             updateDoc,
             increment
         };
+
+        window.firebaseFunctions = { functions, httpsCallable };
     </script>
     <style>
         * {
@@ -400,12 +407,12 @@
             left: 0;
             width: 100%;
             height: 100%;
-            background: rgba(0, 0, 0, 0.95);
+            background: white;
             z-index: 2000;
             display: none;
             align-items: flex-start;
             justify-content: center;
-            padding-top: 100px;
+            padding-top: 20px;
             animation: fadeIn 0.3s ease;
         }
 
@@ -415,16 +422,17 @@
 
         .mobile-search-container {
             width: 90%;
-            max-width: 500px;
+            max-width: 100%;
+            margin-right: 50px; /* Space for close button */
         }
 
         .mobile-search-box {
             width: 100%;
-            padding: 20px 20px 20px 50px;
-            border: none;
+            padding: 15px 15px 15px 45px;
+            border: 1px solid var(--border-color);
             border-radius: var(--border-radius-md);
-            font-size: 1.2rem;
-            background: white;
+            font-size: 1rem;
+            background: var(--light-bg);
             color: var(--dark-text);
         }
 
@@ -433,21 +441,21 @@
             left: 20px;
             top: 50%;
             transform: translateY(-50%);
-            color: var(--primary-color);
-            font-size: 1.2rem;
+            color: var(--light-text);
+            font-size: 1rem;
         }
 
         .close-search {
             position: absolute;
-            top: 30px;
-            right: 30px;
-            background: var(--danger-color);
-            color: white;
+            top: 20px;
+            right: 20px;
+            background: var(--light-bg);
+            color: var(--dark-text);
             border: none;
-            width: 50px;
-            height: 50px;
+            width: 45px;
+            height: 45px;
             border-radius: 50%;
-            font-size: 1.5rem;
+            font-size: 1.2rem;
             cursor: pointer;
             display: flex;
             align-items: center;
@@ -458,6 +466,46 @@
         .close-search:hover {
             transform: scale(1.1);
             box-shadow: var(--shadow-md);
+            background: #e2e8f0;
+        }
+
+        .mobile-search-results {
+            margin-top: 20px;
+            height: calc(100vh - 100px);
+            overflow-y: auto;
+            padding-bottom: 20px;
+        }
+
+        .mobile-result-item {
+            display: flex;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid var(--border-color);
+            gap: 15px;
+        }
+
+        .mobile-result-image {
+            width: 60px;
+            height: 60px;
+            object-fit: cover;
+            border-radius: var(--border-radius-sm);
+        }
+
+        .mobile-result-info {
+            flex: 1;
+        }
+
+        .mobile-result-title {
+            font-weight: 600;
+            font-size: 0.95rem;
+            margin-bottom: 4px;
+            color: var(--dark-text);
+        }
+
+        .mobile-result-price {
+            color: var(--primary-color);
+            font-weight: 700;
+            font-size: 0.9rem;
         }
 
         /* Enhanced Banner */
@@ -2147,6 +2195,7 @@
                        id="mobileSearchBox"
                        placeholder="Search products..."
                        oninput="searchProductsMobile(this.value)">
+                <div id="mobileSearchResults" class="mobile-search-results"></div>
             </div>
             <button class="close-search" onclick="hideMobileSearch()">
                 <i class="fas fa-times"></i>
@@ -2568,27 +2617,6 @@ function transformCloudinaryUrl(url, transformations) {
     const transformString = Object.entries(transformations).map(([key, value]) => `${key}_${value}`).join(',');
     return `${parts[0]}/upload/${transformString}/${parts[1]}`;
 }
-// Format UGX currency
-function formatUGX(amount) {
-    return new Intl.NumberFormat('en-UG').format(Math.round(amount));
-}
-
-// New: Helper function to transform Cloudinary URLs for optimization
-function transformCloudinaryUrl(url, transformations) {
-    if (!url || !url.includes('res.cloudinary.com')) {
-        return url; // Not a Cloudinary URL, return as is
-    }
-    const parts = url.split('/upload/');
-    if (parts.length !== 2) {
-        return url; // Invalid Cloudinary URL structure
-    }
-    const transformString = Object.entries(transformations).map(([key, value]) => `${key}_${value}`).join(',');
-    return `${parts[0]}/upload/${transformString}/${parts[1]}`;
-}
-// Format UGX currency
-function formatUGX(amount) {
-    return new Intl.NumberFormat('en-UG').format(Math.round(amount));
-}
 
 // Load products from Firestore
 async function loadProductsFromFirestore() {
@@ -2813,13 +2841,12 @@ function searchProductsMobile(searchTerm) {
 
     searchTimeout = setTimeout(() => {
         if (!searchTerm.trim()) {
-            filteredProducts = [...allProducts];
-            displayProducts(true);
+            document.getElementById('mobileSearchResults').innerHTML = '';
             return;
         }
         
         const term = searchTerm.toLowerCase().trim();
-        filteredProducts = allProducts.filter(product => {
+        const results = allProducts.filter(product => {
             return (
                 product.name.toLowerCase().includes(term) ||
                 (product.category && product.category.toLowerCase().includes(term)) ||
@@ -2827,8 +2854,34 @@ function searchProductsMobile(searchTerm) {
             );
         });
         
-        displayProducts(true);
+        renderMobileSearchResults(results);
     }, 300);
+}
+
+function renderMobileSearchResults(products) {
+    const container = document.getElementById('mobileSearchResults');
+    
+    if (products.length === 0) {
+        container.innerHTML = '<div class="text-center" style="padding: 20px; color: var(--light-text);">No products found</div>';
+        return;
+    }
+
+    const thumbImageTransformations = { w: 120, h: 120, c: 'fill', f: 'auto', q: 'auto' };
+
+    container.innerHTML = products.map(product => {
+        const image = transformCloudinaryUrl(product.image, thumbImageTransformations) || getPlaceholderImage(product.category);
+        const price = product.discountedPrice || product.originalPrice || 0;
+        
+        return `
+            <div class="mobile-result-item" onclick="viewProduct('${product.id}'); hideMobileSearch();">
+                <img src="${image}" class="mobile-result-image" onerror="this.src='${getPlaceholderImage('General')}'">
+                <div class="mobile-result-info">
+                    <div class="mobile-result-title">${product.name}</div>
+                    <div class="mobile-result-price">UGX ${formatUGX(price)}</div>
+                </div>
+            </div>
+        `;
+    }).join('');
 }
 
 // Show mobile search
@@ -3425,55 +3478,21 @@ function closeZoom() {
 
 // Send WhatsApp notification via backend webhook
 async function sendWhatsAppNotification(orderData) {
-    // Twilio Configuration
-    const accountSid = 'AC10091923685d248d39154165106691d4';
-    const authToken = '0a740df7c6d2bad1001a9e9b514bb3d9'.trim();
-    const fromNumber = 'whatsapp:+14155238886';
-    const toNumber = 'whatsapp:+256782864711';
-
-    // Construct the message body with order details
-    const itemsList = orderData.products.map(p => `${p.quantity}x ${p.name}`).join('\n');
-    const messageBody = `*New Order Received!* 📦\n\n` +
-        `*Order ID:* ${orderData.orderId}\n` +
-        `*Customer:* ${orderData.customerName}\n` +
-        `*Phone:* ${orderData.phone}\n` +
-        `*Total:* UGX ${new Intl.NumberFormat('en-UG').format(orderData.totalPrice)}\n` +
-        `*Payment:* ${orderData.paymentMethod}\n\n` +
-        `*Items:*\n${itemsList}`;
-
-    const url = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Messages.json`;
-    const formData = new URLSearchParams();
-    formData.append('To', toNumber);
-    formData.append('From', fromNumber);
-    formData.append('Body', messageBody);
-
     try {
-        const response = await fetch(url, {
-            method: 'POST',
-            headers: {
-                'Authorization': 'Basic ' + btoa(accountSid + ':' + authToken),
-                'Content-Type': 'application/x-www-form-urlencoded'
-            },
-            body: formData
-        });
+        // Get the callable function from the window object
+        const sendWhatsAppOrder = window.firebaseFunctions.httpsCallable(
+            window.firebaseFunctions.functions, 
+            'sendWhatsAppOrder'
+        );
 
-        if (response.ok) {
-            const result = await response.json();
-            console.log('✅ WhatsApp notification sent successfully:', result.sid);
-            showToast('WhatsApp notification sent!', 'success');
-        } else {
-            const error = await response.json();
-            console.error('❌ Failed to send WhatsApp notification:', JSON.stringify(error));
-            showToast('Twilio Error: ' + (error.message || error.code || 'Unauthorized'), 'error');
-        }
+        console.log('📞 Calling sendWhatsAppOrder Cloud Function...');
+        const result = await sendWhatsAppOrder({ orderData: orderData });
+        
+        console.log('✅ Admin notification sent successfully:', result.data);
+        showToast('Admin has been notified of the order!', 'success');
     } catch (error) {
-        console.error('❌ Error sending WhatsApp notification:', error);
-        if (error.name === 'TypeError' && error.message === 'Failed to fetch') {
-            showToast('WhatsApp Error: Browser blocked request (CORS)', 'error');
-            console.warn('⚠️ CORS Error: Browsers block direct Twilio API calls. You may need a backend or a browser extension to test this.');
-        } else {
-            showToast('Error sending WhatsApp: ' + error.message, 'error');
-        }
+        console.error('❌ Error sending admin notification:', error);
+        showToast(`Notification Error: ${error.message}`, 'error');
     }
 }
 

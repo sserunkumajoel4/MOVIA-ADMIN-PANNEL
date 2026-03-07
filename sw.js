@@ -1,5 +1,6 @@
 // Service Worker for Mutanda Traders Admin
-const CACHE_NAME = 'mutanda-traders-admin-v2.1.
+const CACHE_NAME = 'mutanda-traders-admin-v2.1.1';
+const urlsToCache = [
   './',
   './index.html',
   './manifest.json'
@@ -21,12 +22,11 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('Deleting old cache:', cacheName);
-            return caches.delete(cacheName);
-          }
+      return Promise.all(cacheNames
+        .filter(cacheName => cacheName !== CACHE_NAME)
+        .map(cacheName => {
+          console.log('Deleting old cache:', cacheName);
+          return caches.delete(cacheName);
         })
       );
     }).then(() => {
